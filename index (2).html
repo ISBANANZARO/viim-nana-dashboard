@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VIIM NANA — Tableau de bord</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0b1118">
+<style>
+  :root{
+    --bg:#0b1118;
+    --panel:#121b26;
+    --panel-border:#1f3040;
+    --neon:#2fd0ff;
+    --gold:#e8b84b;
+    --text:#dfe8ee;
+    --text-dim:#7d93a3;
+    --ok:#34d399;
+    --warn:#f59e0b;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{
+    background:radial-gradient(circle at 20% 0%, #102233 0%, var(--bg) 55%);
+    color:var(--text);
+    font-family:"Segoe UI",system-ui,sans-serif;
+    min-height:100vh;
+    padding:24px;
+  }
+  header{
+    display:flex;justify-content:space-between;align-items:center;
+    margin-bottom:28px;flex-wrap:wrap;gap:12px;
+  }
+  .brand{display:flex;align-items:center;gap:12px;}
+  .brand .dot{width:10px;height:10px;border-radius:50%;background:var(--neon);box-shadow:0 0 12px var(--neon);}
+  .brand h1{font-size:1.3rem;letter-spacing:.04em;}
+  .brand span{color:var(--gold);}
+  .status{
+    font-size:.8rem;color:var(--ok);border:1px solid var(--ok);
+    padding:4px 10px;border-radius:20px;display:flex;align-items:center;gap:6px;
+  }
+  .status::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ok);}
+
+  .grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(230px,1fr));
+    gap:16px;margin-bottom:28px;
+  }
+  .card{
+    background:var(--panel);
+    border:1px solid var(--panel-border);
+    border-radius:14px;
+    padding:18px;
+    position:relative;
+    overflow:hidden;
+  }
+  .card::after{
+    content:"";position:absolute;inset:0;
+    background:linear-gradient(135deg,transparent 60%, rgba(47,208,255,.05));
+    pointer-events:none;
+  }
+  .card .label{font-size:.78rem;color:var(--text-dim);text-transform:uppercase;letter-spacing:.05em;}
+  .card .value{font-size:2rem;font-weight:600;margin:8px 0 4px;color:var(--neon);}
+  .card .unit{font-size:.9rem;color:var(--text-dim);}
+
+  .modules{
+    display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));
+    gap:16px;
+  }
+  .module{
+    background:var(--panel);border:1px solid var(--panel-border);
+    border-radius:14px;padding:20px;
+  }
+  .module h3{font-size:1rem;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;}
+  .toggle{
+    width:46px;height:24px;border-radius:20px;background:#23303d;
+    position:relative;cursor:pointer;border:1px solid var(--panel-border);transition:.2s;
+  }
+  .toggle.on{background:var(--neon);box-shadow:0 0 10px var(--neon);}
+  .toggle::before{
+    content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;
+    border-radius:50%;background:#fff;transition:.2s;
+  }
+  .toggle.on::before{left:24px;}
+  .module p{font-size:.85rem;color:var(--text-dim);}
+  footer{margin-top:30px;text-align:center;font-size:.75rem;color:var(--text-dim);}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="dot"></div>
+    <h1>VIIM <span>NANA</span> — CLINITECH SOLUTION</h1>
+  </div>
+  <div class="status" id="connStatus">Connecté (simulation)</div>
+</header>
+
+<section class="grid">
+  <div class="card">
+    <div class="label">Humidité du sol</div>
+    <div class="value" id="soil">--</div>
+    <div class="unit">%</div>
+  </div>
+  <div class="card">
+    <div class="label">Niveau polytank</div>
+    <div class="value" id="tank">--</div>
+    <div class="unit">%</div>
+  </div>
+  <div class="card">
+    <div class="label">Température</div>
+    <div class="value" id="temp">--</div>
+    <div class="unit">°C</div>
+  </div>
+  <div class="card">
+    <div class="label">Dernière irrigation</div>
+    <div class="value" id="lastIrrig" style="font-size:1.1rem;">--</div>
+    <div class="unit">il y a</div>
+  </div>
+</section>
+
+<section class="modules">
+  <div class="module">
+    <h3>Irrigation <div class="toggle" id="t-irrig" onclick="toggleModule(this)"></div></h3>
+    <p>Électrovanne — déclenchement automatique selon seuil d'humidité du sol.</p>
+  </div>
+  <div class="module">
+    <h3>Brumisation <div class="toggle" id="t-mist" onclick="toggleModule(this)"></div></h3>
+    <p>Buses de brumisation — cycle programmable.</p>
+  </div>
+  <div class="module">
+    <h3>Éclairage <div class="toggle" id="t-light" onclick="toggleModule(this)"></div></h3>
+    <p>Éclairage horticole — programmé via DS3231 RTC.</p>
+  </div>
+</section>
+
+<footer>Démo statique — données simulées côté navigateur. À connecter à l'ESP32 via API (voir explication).</footer>
+
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+<script>
+  // --- Connexion au broker MQTT (HiveMQ Cloud) via WebSocket sécurisé ---
+  const MQTT_HOST = "xxxxxxxx.s1.eu.hivemq.cloud"; // remplace par ton URL de cluster
+  const MQTT_PORT = 8884; // port WebSocket sécurisé
+  const MQTT_USER = "ton_utilisateur";
+  const MQTT_PASS = "ton_mot_de_passe";
+
+  const client = mqtt.connect(`wss://${MQTT_HOST}:${MQTT_PORT}/mqtt`, {
+    username: MQTT_USER,
+    password: MQTT_PASS,
+  });
+
+  const statusEl = document.getElementById('connStatus');
+
+  client.on('connect', () => {
+    statusEl.textContent = "Connecté (MQTT)";
+    client.subscribe(['viimnana/soil', 'viimnana/tank', 'viimnana/temp']);
+  });
+
+  client.on('error', () => {
+    statusEl.textContent = "Erreur de connexion";
+  });
+
+  client.on('message', (topic, message) => {
+    const value = message.toString();
+    if (topic === 'viimnana/soil') document.getElementById('soil').textContent = parseFloat(value).toFixed(0);
+    if (topic === 'viimnana/tank') document.getElementById('tank').textContent = parseFloat(value).toFixed(0);
+    if (topic === 'viimnana/temp') document.getElementById('temp').textContent = parseFloat(value).toFixed(1);
+  });
+
+  function toggleModule(el){
+    el.classList.toggle('on');
+    // Pour piloter un module à distance, publie une commande MQTT, ex:
+    // client.publish('viimnana/cmd/irrigation', el.classList.contains('on') ? '1' : '0');
+  }
+</script>
+
+</body>
+</html>
